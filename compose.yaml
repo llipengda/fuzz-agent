@@ -1,0 +1,21 @@
+services:
+  fuzz-agent:
+    image: fuzz-agent:latest
+    build:
+      context: .
+      args:
+        PEACH_IMAGE: ${PEACH_IMAGE:-pdli/llm-peach:modern-sdk}
+    ports:
+      - "127.0.0.1:${FUZZ_AGENT_PORT:-8000}:8000"
+    volumes:
+      - cache:/app/.cache
+      - logs:/app/logs
+      - output:/app/llm
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 30s
+
+volumes:
+  cache:
+  logs:
+  output:

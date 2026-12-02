@@ -9,8 +9,7 @@ from pathlib import Path
 from typing import Any, Optional, cast
 
 from langchain_core.documents import Document
-
-from pydantic import SecretStr
+from langchain_core.retrievers import BaseRetriever
 
 from langchain_community.document_loaders import PyPDFLoader, TextLoader
 from langchain_community.vectorstores import FAISS
@@ -18,9 +17,10 @@ from langchain_openai import OpenAIEmbeddings
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 from core.ui import UI
+from core.embedding_endpoint import EmbeddingEndpoint
 
 
-_RAG_CACHE_VERSION = 1
+_RAG_CACHE_VERSION = 2
 
 
 def _sha256_file(path: str) -> str:
@@ -65,6 +65,7 @@ def _cache_key_for_files(
         "embeddings": {
             "class": embeddings.__class__.__name__,
             "model": model_name,
+            "base_url": embeddings.openai_api_base,
         },
     }
     digest = hashlib.sha256(json.dumps(payload, sort_keys=True).encode("utf-8")).hexdigest()
@@ -97,10 +98,10 @@ def _save_faiss_cache(vectorstore: FAISS, cache_dir: Path) -> None:
         shutil.move(str(tmp_dir), str(cache_dir))
 
 
-def build_retriever(rfc_paths: list[str]):
+def build_retriever(rfc_paths: list[str], *, endpoint: EmbeddingEndpoint | None = None) -> BaseRetriever:
     """Build a retriever from one or more RFC PDF / text files.
 
-    Returns None if setup fails (e.g., missing files or dependencies).
+    Raises if setup fails (e.g., missing files or dependencies).
     """
     with UI.status("Setting up RAG components...", spinner="dots"):
         try:
@@ -110,16 +111,9 @@ def build_retriever(rfc_paths: list[str]):
                 cache_root = _default_cache_dir()
 
             splitter = RecursiveCharacterTextSplitter(chunk_size=800, chunk_overlap=100)
-            embedding_model = os.environ.get(
-                "LLM_EMBEDDING_MODEL", "text-embedding-ada-002"
-            )
-            embedding_base_url = os.environ.get("LLM_EMBEDDING_BASE_URL")
-            embedding_api_key = os.environ.get("LLM_EMBEDDING_API_KEY")
-            embeddings = OpenAIEmbeddings(
-                model=embedding_model,
-                base_url=embedding_base_url,
-                api_key=SecretStr(embedding_api_key) if embedding_api_key else None,
-            )
+            if endpoint is None:
+                raise ValueError("Embedding configuration is required")
+            embeddings = OpenAIEmbeddings(model=endpoint.model, **endpoint.options())
 
             all_exist = all(os.path.exists(p) for p in rfc_paths)
             if cache_root is not None and all_exist:

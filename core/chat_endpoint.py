@@ -7,6 +7,8 @@ from typing import TypedDict
 import httpx
 from pydantic import SecretStr
 
+from core.embedding_endpoint import EmbeddingEndpoint
+
 
 class ChatEndpointOptions(TypedDict, total=False):
     base_url: str
@@ -22,6 +24,7 @@ class ChatEndpoint:
     model: str
     url: str
     api_key: SecretStr
+    embedding: EmbeddingEndpoint | None = None
 
     def options(self) -> ChatEndpointOptions:
         has_key = bool(self.api_key.get_secret_value())
@@ -47,6 +50,6 @@ class ChatEndpoint:
         }
 
 
-# Set once in the isolated worker before creating any agents. The API and CLI
-# retain their existing defaults, and embedding clients use their own settings.
+# Set once in the isolated worker before creating the pipeline or any agents.
+# Includes embedding settings so later profile edits do not affect this run.
 worker_chat_endpoint: ChatEndpoint | None = None

@@ -20,6 +20,7 @@ from core.config import (
     warn_if_rfc_missing,
 )
 from core.rag import build_retriever
+from core import chat_endpoint
 from core.rfc_cache import QueryCachedRetriever
 from core.ui import ask_after_fix_failure, ask_before_step, ask_completed_pipeline, ask_for_hint, ask_resume_state, ask_wait_for_fix, run_agent_step, UI
 
@@ -58,7 +59,10 @@ class BasePipeline:
         self.protocol_upper = protocol_name.upper()
 
         warn_if_rfc_missing(rfc_paths)
-        retriever = build_retriever(rfc_paths)
+        endpoint = chat_endpoint.worker_chat_endpoint
+        if endpoint is not None and endpoint.embedding is None:
+            raise ValueError('Embedding configuration is required')
+        retriever = build_retriever(rfc_paths, endpoint=endpoint.embedding if endpoint else None)
 
         config: RunnableConfig = {
             "configurable": {"thread_id": "session_001"},

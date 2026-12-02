@@ -289,6 +289,10 @@ class Sessions:
                 self.run_endpoints[identifier] = endpoint
                 env['PEACH_CHAT_WORKER_ENDPOINT'] = json.dumps({
                     'model': endpoint.model, 'url': endpoint.url, 'api_key': endpoint.api_key.get_secret_value(),
+                    'embedding': {
+                        'model': endpoint.embedding.model, 'url': endpoint.embedding.url,
+                        'api_key': endpoint.embedding.api_key.get_secret_value(),
+                    } if endpoint.embedding else None,
                 })
                 output = (directory / 'worker.log').open('wb')
                 try:

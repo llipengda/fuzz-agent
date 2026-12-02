@@ -1,7 +1,6 @@
 """Fresh interpreter entry point; no HTTP imports or shared global config."""
 from __future__ import annotations
 
-import json
 import logging
 import os
 from pathlib import Path
@@ -10,12 +9,10 @@ import signal
 import sys
 import threading
 import time
-from typing import cast
-
-from pydantic import SecretStr
+from pydantic import TypeAdapter, ValidationError
 
 from core import chat_endpoint
-from core.config import build_config_from_args, load_env
+from core.config import build_config_from_args
 from core.interaction import PipelineStopped, use_interaction
 from core.log import log_session
 from core.run_lock import ROOT
@@ -59,7 +56,12 @@ def main() -> None:
     try:
         if endpoint_json is None:
             raise RuntimeError('Missing Web model configuration for this run')
-        endpoint = cast(dict[str, str], json.loads(endpoint_json))
+        try:
+            endpoint = TypeAdapter(chat_endpoint.ChatEndpoint).validate_json(endpoint_json)
+        except ValidationError:
+            raise RuntimeError('Invalid Web model configuration for this run') from None
+        if endpoint.embedding is None:
+            raise RuntimeError('Missing embedding configuration for this run')
         marker = ROOT / 'logs' / protocol / 'chat_run_id'
         marker.parent.mkdir(parents=True, exist_ok=True)
         marker.write_text(run_id)
@@ -75,12 +77,7 @@ def main() -> None:
             checkpoint = ROOT / 'logs' / protocol / 'pipeline_state.json'
             checkpoint.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(archive / 'pipeline_state.json', checkpoint)
-        load_env()
-        chat_endpoint.worker_chat_endpoint = chat_endpoint.ChatEndpoint(
-            endpoint['model'], endpoint['url'], SecretStr(endpoint['api_key'])
-        )
-        os.environ['LLM_PEACH_MODEL'] = endpoint['model']
-        os.environ['LLM_DIAGNOSER_MODEL'] = endpoint['model']
+        chat_endpoint.worker_chat_endpoint = endpoint
         build_config_from_args(protocol, str(run['seed_dir']), strings(run['rfc_paths']), language=str(run['language']))
         with use_interaction(port), log_session(protocol) as pipeline_log:
             with store.transaction() as db:

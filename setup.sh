@@ -2,13 +2,18 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-SOURCE_DIR="${PEACH_SOURCE_DIR:-$ROOT/../llm-peach}"
+IMAGE="${PEACH_IMAGE:-pdli/llm-peach:modern-sdk}"
 SDK_DIR="${PEACH_SDK_DIR:-$ROOT/peach/sdk}"
+RUNTIME_DIR=""
 
-if [ "$#" -eq 2 ] && [ "$1" = "--source" ]; then
-  SOURCE_DIR="$2"
+if [ "$#" -eq 2 ] && [ "$1" = "--runtime-dir" ]; then
+  RUNTIME_DIR="$2"
+elif [ "$#" -eq 1 ] && { [ "$1" = "--help" ] || [ "$1" = "-h" ]; }; then
+  echo "Usage: $0 [--runtime-dir <published-peach-directory>]"
+  echo "Downloads $IMAGE by default; PEACH_IMAGE overrides the image."
+  exit 0
 elif [ "$#" -ne 0 ]; then
-  echo "Usage: $0 [--source <llm-peach-directory>]" >&2
+  echo "Usage: $0 [--runtime-dir <published-peach-directory>]" >&2
   exit 2
 fi
 
@@ -24,34 +29,55 @@ command -v xmllint >/dev/null 2>&1 || {
   echo "Error: install xmllint (libxml2) before running setup." >&2
   exit 1
 }
-if [ ! -d "$SOURCE_DIR" ]; then
-  echo "Error: llm-peach source directory '$SOURCE_DIR' does not exist." >&2
+if [ ! -f "$ROOT/agent-reference/llm-peach-sdk.md" ]; then
+  echo "Error: agent-reference/llm-peach-sdk.md is missing." >&2
   exit 1
 fi
-SOURCE_DIR="$(cd "$SOURCE_DIR" && pwd)"
+if [ -n "$RUNTIME_DIR" ]; then
+  if [ ! -d "$RUNTIME_DIR" ]; then
+    echo "Error: published Peach directory '$RUNTIME_DIR' does not exist." >&2
+    exit 1
+  fi
+  RUNTIME_DIR="$(cd "$RUNTIME_DIR" && pwd)"
+else
+  command -v docker >/dev/null 2>&1 || {
+    echo "Error: Docker is required to download the published Peach runtime." >&2
+    exit 1
+  }
+fi
 SDK_PARENT="$(dirname "$SDK_DIR")"
 mkdir -p "$SDK_PARENT"
 SDK_PARENT="$(cd "$SDK_PARENT" && pwd)"
 SDK_DIR="$SDK_PARENT/$(basename "$SDK_DIR")"
 STAGING="$(mktemp -d "$SDK_PARENT/.sdk-install.XXXXXX")"
-trap 'if [ -n "${STAGING:-}" ]; then echo "Incomplete setup files preserved in: $STAGING" >&2; fi' EXIT
+CONTAINER_ID=""
+cleanup() {
+  if [ -n "$CONTAINER_ID" ]; then
+    docker rm "$CONTAINER_ID" >/dev/null 2>&1 || true
+  fi
+  if [ -n "$STAGING" ]; then
+    echo "Incomplete setup files preserved in: $STAGING" >&2
+  fi
+}
+trap cleanup EXIT
 
-# Publish only runtime projects. The aggregate build also includes test apps
-# and optional instrumentation tools, which are unnecessary for this pipeline.
-PROJECTS=(
-  pro/Peach/Peach.csproj
-  pro/PitTool/PitTool.csproj
-  llm/Validations/Common/Peach.LLM.Validations.Common.csproj
-  llm/Validations/DataModel/Peach.LLM.Validations.DataModel.csproj
-  llm/Validations/Mutator/Peach.LLM.Validations.Mutator.csproj
-)
-for project in "${PROJECTS[@]}"; do
-  if [ ! -f "$SOURCE_DIR/$project" ]; then
-    echo "Error: missing .NET project '$SOURCE_DIR/$project'." >&2
+# Copy the complete distribution, including native dependencies and runtime configs.
+# Docker builds supply this directory directly through COPY --from, without nesting Docker.
+if [ -n "$RUNTIME_DIR" ]; then
+  cp -R "$RUNTIME_DIR/." "$STAGING/"
+else
+  docker pull "$IMAGE"
+  CONTAINER_ID="$(docker create "$IMAGE")"
+  docker cp "$CONTAINER_ID:/opt/peach/." "$STAGING/"
+  docker rm "$CONTAINER_ID" >/dev/null
+  CONTAINER_ID=""
+fi
+
+for assembly in Peach.Core Peach.Pro Peach.LLM Peach.LLM.Validations.Common; do
+  if [ ! -f "$STAGING/$assembly.dll" ]; then
+    echo "Error: published installation is missing '$assembly.dll'." >&2
     exit 1
   fi
-  dotnet publish "$SOURCE_DIR/$project" --configuration Release --framework net8.0 \
-    --output "$STAGING" --nologo -p:PeachInstallTargetFramework=net8.0
 done
 
 mkdir -p "$STAGING/Plugins"
@@ -68,7 +94,7 @@ EOF
   chmod +x "$STAGING/$launcher"
 done
 
-# Probe the published distribution before replacing any existing installation.
+# Probe the downloaded distribution before replacing any existing installation.
 (
   cd "$STAGING"
   ./peach --showenv > peach.txt
@@ -82,6 +108,8 @@ for assembly in Peach PitTool Peach.LLM.Validations.DataModel Peach.LLM.Validati
     fi
   done
 done
+# mktemp creates a private directory; installed runtime files must be readable by workers.
+chmod -R a+rX "$STAGING"
 if [ -e "$SDK_DIR" ]; then
   BACKUP="$SDK_DIR.backup.$(date +%Y%m%d%H%M%S).$$"
   mv "$SDK_DIR" "$BACKUP"

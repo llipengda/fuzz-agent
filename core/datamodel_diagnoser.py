@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import re
 import sys
 import xml.parsers.expat
@@ -29,6 +28,7 @@ from typing import (
 
 from prompts import diagnosis as diagnosis_prompts
 from prompts import join_prompt_sections
+from core import chat_endpoint
 from core.language import language_instructions, normalize_language
 
 
@@ -1036,16 +1036,9 @@ def add_llm_judgment(
     report["reports"] = []
     report["static_diagnostics"] = []
 
-    if llm is None:
-        try:
-            import dotenv
-
-            dotenv.load_dotenv(".env")
-        except ImportError as error:
-            raise RuntimeError(
-                "LLM dependencies are unavailable; run `uv sync`"
-            ) from error
-
+    endpoint = chat_endpoint.worker_chat_endpoint
+    if llm is None and endpoint is None:
+        raise RuntimeError('LLM diagnosis requires a model selected through the model API; standalone --llm has no configured endpoint')
     resolved_model = model_name or _default_llm_model()
     prompt = _build_llm_prompt(report, datamodel, language, max_input_chars)
 
@@ -1057,14 +1050,14 @@ def add_llm_judgment(
                 "LLM dependencies are unavailable; run `uv sync`"
             ) from error
 
-        if not os.environ.get("OPENAI_API_KEY"):
-            raise RuntimeError("OPENAI_API_KEY is required when --llm is used")
+        assert endpoint is not None
         llm = cast(
             LlmInvoker,
             ChatOpenAI(
                 model=resolved_model,
                 temperature=temperature,
                 max_retries=2,
+                **endpoint.options(),
             ).bind(response_format={"type": "json_object"}),
         )
 
@@ -1086,12 +1079,8 @@ def add_llm_judgment(
 
 
 def _default_llm_model() -> str:
-    return (
-        os.environ.get("LLM_DIAGNOSER_MODEL")
-        or os.environ.get("LLM_PEACH_MODEL")
-        or os.environ.get("LLM_MODEL")
-        or "gpt-5.2"
-    )
+    endpoint = chat_endpoint.worker_chat_endpoint
+    return endpoint.model if endpoint is not None else '<not configured>'
 
 
 def _build_llm_prompt(
@@ -1520,8 +1509,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--llm-model",
         help=(
-            "Model for --llm (default: LLM_DIAGNOSER_MODEL, LLM_PEACH_MODEL, "
-            "LLM_MODEL, then gpt-5.2)"
+            "Model override for the selected API endpoint; requires a worker model "
+            "configuration (standalone --llm is unavailable)"
         ),
     )
     parser.add_argument(

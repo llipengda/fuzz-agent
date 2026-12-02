@@ -1,5 +1,4 @@
-import os
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Awaitable, Callable, Collection, cast
 
@@ -23,31 +22,11 @@ from core.model_compat import install_reasoning_compat
 
 install_reasoning_compat()
 
-def _env_float(key: str, default: float) -> float:
-    val = os.environ.get(key)
-    if val is None:
-        return default
-    try:
-        return float(val)
-    except ValueError:
-        return default
-
-
-def _env_reasoning_format() -> str | None:
-    """Return the provider-specific reasoning format requested by the user."""
-    value = os.environ.get("LLM_REASONING_FORMAT", "").strip()
-    return value or None
-
-
 @dataclass
 class AgentConfig:
-    model: str = field(
-        default_factory=lambda: os.environ.get("LLM_MODEL", "gpt-5.2")
-    )
-    temperature: float = field(
-        default_factory=lambda: _env_float("LLM_TEMPERATURE", 0.7)
-    )
-    reasoning_format: str | None = field(default_factory=_env_reasoning_format)
+    model: str | None = None
+    temperature: float = 0.7
+    reasoning_format: str | None = None
     system_prompt: str = system_prompts.default()
     language: str = "en"
 
@@ -99,15 +78,17 @@ def build_agent_graph(
     write_roots: Collection[Path | str] | None = None,
     mutator_build: Callable[[], ToolResult[DotNetBuildData]] | None = None,
 ) -> AgentGraph:
+    endpoint = chat_endpoint.worker_chat_endpoint
+    if endpoint is None:
+        raise RuntimeError('Select a model configured through the model API before running an agent')
     if config is None:
         config = AgentConfig(language=get_language())
 
-    endpoint = chat_endpoint.worker_chat_endpoint
     # The local OpenAI-compatible endpoint expects this as a top-level
     # chat-completions body field, which ChatOpenAI exposes via extra_body.
     extra_body = {"reasoning_format": config.reasoning_format} if config.reasoning_format is not None else None
-    options: chat_endpoint.ChatEndpointOptions = endpoint.options() if endpoint else {}
-    llm = ChatOpenAI(temperature=config.temperature, model=config.model, extra_body=extra_body, **options)
+    llm = ChatOpenAI(temperature=config.temperature, model=config.model or endpoint.model,
+                     extra_body=extra_body, **endpoint.options())
     rfc_search = make_rfc_search(retriever)
     selected_read_files = None if read_files is None else tuple(read_files)
     selected_write_files = None if write_files is None else tuple(write_files)

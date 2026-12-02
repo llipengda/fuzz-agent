@@ -15,7 +15,6 @@ from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 
-from core.config import load_env
 from core.run_lock import ROOT
 from chat_backend import wire
 from chat_backend.agent import AgentQueue, Responder
@@ -28,7 +27,6 @@ from chat_backend.body_limit import UploadBodyLimit, UploadBodyTooLarge
 
 def create_app(data_root: Path | None = None, *, responder: Responder | None = None,
                worker_module: str = 'chat_backend.worker') -> FastAPI:
-    load_env()
     store = Store(data_root or Path(os.environ.get('PEACH_CHAT_DATA_DIR', ROOT / '.cache' / 'peach-chat')))
     service = Sessions(store, worker_module=worker_module)
     queue = AgentQueue(service, responder)

@@ -16,6 +16,7 @@ import langchain.agents as langchain_agents
 import langchain_core.tools as langchain_tools
 from langchain_core.retrievers import BaseRetriever
 from core.chat_endpoint import ChatEndpoint
+from core.embedding_endpoint import EmbeddingEndpoint
 from core.agent_types import AgentGraph
 from core.model_compat import install_reasoning_compat
 
@@ -137,7 +138,7 @@ def excerpts(text: str, query: str, source: str) -> list[Record]:
 class ConversationAgent:
     def __init__(self, service: Sessions) -> None:
         self.service, self.store = service, service.store
-        self._retrievers: dict[tuple[str, ...], BaseRetriever] = {}
+        self._retrievers: dict[tuple[tuple[str, ...], EmbeddingEndpoint | None], BaseRetriever] = {}
         self._retriever_lock = threading.Lock()
 
     def task_state(self, session: str) -> Record:
@@ -160,6 +161,7 @@ class ConversationAgent:
 
     def tools(self, session: str, writable: bool, *, endpoint: ChatEndpoint | None = None) -> list[BaseTool]:
         service, store = self.service, self.store
+        embedding = endpoint.embedding if endpoint else None
 
         def registered(function: Callable[..., str]) -> BaseTool:
             @wraps(function)
@@ -196,12 +198,15 @@ class ConversationAgent:
             if not attachments:
                 return 'No specification uploaded.'
             paths = tuple(str(a['path']) for a in attachments)
+            cache_key = (paths, embedding)
             try:
+                if embedding is None:
+                    raise ValueError('Embedding configuration is required')
                 with self._retriever_lock:
-                    if paths not in self._retrievers:
+                    if cache_key not in self._retrievers:
                         from core.rag import build_retriever
-                        self._retrievers[paths] = build_retriever(list(paths))
-                    retriever = self._retrievers[paths]
+                        self._retrievers[cache_key] = build_retriever(list(paths), endpoint=embedding)
+                    retriever = self._retrievers[cache_key]
                 documents = retriever.invoke(query)
                 results: list[dict[str, str]] = []
                 for index, document in enumerate(documents):

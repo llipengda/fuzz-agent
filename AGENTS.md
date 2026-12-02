@@ -18,12 +18,13 @@ Run these commands from the repository root:
 ```bash
 uv sync --locked
 ./setup.sh
-# Or: ./setup.sh --source /path/to/llm-peach
+# Optional: PEACH_IMAGE=<compatible-image:tag-or-digest> ./setup.sh
 uv run python -m chat_backend --port 8000
 ```
 
 The host needs a .NET SDK supporting .NET 8, the .NET 8 runtime, and xmllint.
-`setup.sh` publishes the sibling `../llm-peach` source checkout to `peach/sdk/`
+`setup.sh` downloads `pdli/llm-peach:modern-sdk` through Docker and installs the
+complete `/opt/peach` distribution to `peach/sdk/`
 and installs `peach/peach.xsd`, `peach/peach.txt`, and `peach/README.md`.
 `PEACH_SDK_DIR` overrides the SDK location; the root-level Peach metadata must
 still be installed. CoreCLR reflection loads SDK assemblies at import time.
@@ -32,6 +33,13 @@ The backend binds to loopback and uses one API process. It runs generation in
 fresh worker interpreters, with a repository-wide writer lock. Keep the working
 directory at the repository root because pipeline paths are relative to it.
 The implementation uses POSIX process and file-locking APIs.
+
+`Dockerfile` copies the published runtime from the `PEACH_IMAGE` build argument
+and installs it with `setup.sh --runtime-dir`; it requires no local Peach source
+checkout or nested Docker daemon. Keep the .NET SDK in the final image for
+generated C# compilation. The container starts Uvicorn on `0.0.0.0:8000`, while the local
+Python module entry point remains loopback-only. Keep `.cache`, `logs`, and
+`llm` persistent together and retain one API process per data directory.
 
 ## Architecture
 
@@ -69,9 +77,14 @@ has its own thread-safe token-usage tracker. Preserve scoped tool permissions,
 worker cleanup and writer-lock ownership when changing orchestration.
 
 Session data defaults to `.cache/peach-chat/`; `PEACH_CHAT_DATA_DIR` overrides
-it. Keep model credentials and runtime data out of Git. Service-side embedding
-configuration comes from `.env`; chat/generation endpoints come from the model
-selected by the host application for the run.
+it. Keep model credentials and runtime data out of Git. Model profiles contain
+parallel `generate` and `embedding` objects, each with its own URL, model and
+credentials. The backend does not load `.env` or use model environment variables.
+New profiles require both endpoints; updates must provide `generate` and may omit
+`embedding` to preserve its saved value, but cannot clear it with null. Snapshot
+both endpoints when message processing starts and pass them to its generation worker.
+Do not persist credentials in public run records, events or checkpoints, or
+expose them in model-list responses.
 
 ## DataModel and mutator ownership
 

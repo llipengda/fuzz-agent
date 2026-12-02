@@ -10,7 +10,6 @@ __MACOSX/
 
 .env
 .env.*
-!.env.example
 .cache/
 *.log
 logs/

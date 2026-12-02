@@ -1,7 +1,7 @@
-import os
 from typing import override
 
 from prompts import system as system_prompts
+from core import chat_endpoint
 from core.agent import AgentConfig, build_agent_graph
 from core.config import get_language
 from pipeline.base import BasePipeline
@@ -12,7 +12,6 @@ from pipeline.peach_steps import (
     MutatorSteps,
     ProtocolDiscoverySteps,
 )
-from pipeline.peach_steps.common import env_float
 
 
 class PeachPipeline(
@@ -24,6 +23,9 @@ class PeachPipeline(
     BasePipeline,
 ):
     def __init__(self):
+        endpoint = chat_endpoint.worker_chat_endpoint
+        if endpoint is None:
+            raise RuntimeError('Select a model configured through the model API before starting generation')
         super().__init__()
         state_changed = False
         if self.state.get("peach_step_layout") not in {
@@ -56,10 +58,10 @@ class PeachPipeline(
             state_changed = True
         if state_changed:
             self.save_state()
-        peach_model = os.environ.get("LLM_PEACH_MODEL") or os.environ.get("LLM_MODEL") or "gpt-5.4"
+        peach_model = endpoint.model
         self.agent_config = AgentConfig(
             language=get_language(),
-            temperature=env_float("LLM_PEACH_TEMPERATURE", env_float("LLM_TEMPERATURE", 0.7)),
+            temperature=0.7,
             model=peach_model,
             system_prompt=system_prompts.peach(),
         )
@@ -69,7 +71,7 @@ class PeachPipeline(
         self.diagnosis_agent_config = AgentConfig(
             language=get_language(),
             temperature=0.0,
-            model=os.environ.get("LLM_DIAGNOSER_MODEL") or peach_model,
+            model=peach_model,
             system_prompt=system_prompts.datamodel_diagnosis(),
         )
         self.datamodel_autofix_agent_config = AgentConfig(

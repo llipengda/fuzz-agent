@@ -1,8 +1,6 @@
 import os
 from typing import TypedDict
 
-import dotenv
-
 from core.log import console
 from core.language import normalize_language
 
@@ -30,10 +28,6 @@ def build_config_from_args(
         rfc_paths=rfc_paths,
         language=normalize_language(language),
     )
-
-
-def load_env() -> None:
-    dotenv.load_dotenv(".env", override=True, verbose=True)
 
 
 def get_protocol_name() -> str:

@@ -20,7 +20,6 @@ dependencies = [
     "peach-dsl",
     "pypdf==6.8.0",
     "pyright==1.1.411",
-    "python-dotenv==1.2.1",
     "python-multipart>=0.0.32",
     "pythonnet==3.0.5",
     "questionary==2.1.1",

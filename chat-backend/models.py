@@ -12,17 +12,27 @@ class Contract(BaseModel):
     model_config = ConfigDict(extra='forbid')
 
 
-class ModelConfig(Contract):
-    name: str = Field(min_length=1, max_length=128)
+class EndpointConfig(Contract):
     url: str = Field(min_length=1, max_length=2048)
     model: str = Field(min_length=1, max_length=256)
     api_key: SecretStr = Field(default_factory=lambda: SecretStr(''), max_length=4096)
 
 
-class ModelInfo(Contract):
-    name: str
+class ModelConfig(Contract):
+    name: str = Field(min_length=1, max_length=128)
+    generate: EndpointConfig
+    embedding: EndpointConfig | None = None
+
+
+class EndpointInfo(Contract):
     url: str
     model: str
+
+
+class ModelInfo(Contract):
+    name: str
+    generate: EndpointInfo
+    embedding: EndpointInfo | None = None
 
 
 class UserMessage(Contract):

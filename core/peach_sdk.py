@@ -190,7 +190,7 @@ public class MutatorSdkProbe : LLMMutator
             "The installed Peach SDK cannot compile structural mutators. "
             "Update Peach.LLM.dll to include LLMAddMutator, LLMRemoveMutator, "
             "LLMRepeatMutator, MatchesPath, SetValue and LLMMutator.Find, and use matching runtime assemblies. "
-            "Run ./setup.sh with the updated llm-peach sources to install .NET 8 assemblies.\n"
+            "Run ./setup.sh to download an updated Peach runtime, or set PEACH_IMAGE to a compatible published image.\n"
             + details
         )
 
