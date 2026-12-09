@@ -34,7 +34,7 @@ RUN ./setup.sh --runtime-dir /tmp/peach-runtime
 
 FROM base AS dependencies
 WORKDIR /app
-COPY pyproject.toml uv.lock .python-version README.md ./
+COPY pyproject.toml uv.lock .python-version ./
 COPY chat-backend/ ./chat-backend/
 COPY peach_dsl/ ./peach_dsl/
 RUN --mount=type=cache,target=/root/.cache/uv \
