@@ -214,11 +214,20 @@ class Sessions:
     def resume(self, session: str, *, endpoint: ChatEndpoint) -> Record:
         with self.mutex:
             runs = self.store.list('run', session)
-            if not runs or runs[-1]['status'] not in {'stopped', 'interrupted'}:
-                raise Conflict('No stopped run is ready to resume')
+            if not runs or runs[-1]['status'] not in {'stopped', 'interrupted', 'failed'}:
+                raise Conflict('No stopped or failed run is ready to resume')
             last = runs[-1]
+            has_checkpoint = bool(last.get('archived')) and (
+                self.store.root / 'runs' / str(last['id']) / 'archive' / 'pipeline_state.json'
+            ).is_file()
+            if has_checkpoint:
+                return self.start(session, StartRun(protocol=str(last['protocol']),
+                    attachment_ids=strings(last['attachment_ids']), mode='resume'), endpoint=endpoint)
+            if last['status'] != 'failed':
+                raise Conflict('No archived checkpoint matches these inputs; start fresh')
             return self.start(session, StartRun(protocol=str(last['protocol']),
-                attachment_ids=strings(last['attachment_ids']), mode='resume'), endpoint=endpoint)
+                attachment_ids=strings(last['attachment_ids']),
+                instructions=str(last.get('instructions', '')), mode='fresh'), endpoint=endpoint)
 
     def start(self, session: str, spec: StartRun, *, endpoint: ChatEndpoint) -> Record:
         with self.mutex:
@@ -296,7 +305,9 @@ class Sessions:
                 })
                 output = (directory / 'worker.log').open('wb')
                 try:
-                    process = subprocess.Popen([sys.executable, '-m', self.worker_module, str(self.store.root), identifier],
+                    # Native extension modules cannot be executed with python -m.
+                    runner = 'import importlib, sys; importlib.import_module(sys.argv.pop(1)).main()'
+                    process = subprocess.Popen([sys.executable, '-c', runner, self.worker_module, str(self.store.root), identifier],
                         cwd=self.repo, stdout=output, stderr=subprocess.STDOUT,
                         pass_fds=(lock.file.fileno(),), start_new_session=True,
                         env=env)

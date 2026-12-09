@@ -38,14 +38,26 @@ COPY pyproject.toml uv.lock .python-version README.md ./
 COPY chat-backend/ ./chat-backend/
 COPY peach_dsl/ ./peach_dsl/
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --locked --no-dev && uv run --no-sync pyright --version
+    uv sync --locked --no-dev --no-editable && uv run --no-sync pyright --version
+
+FROM dependencies AS compiled
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends build-essential \
+    && rm -rf /var/lib/apt/lists/*
+COPY . ./
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv run --no-sync --with nuitka==4.4.2 python scripts/build_compiled.py --output /compiled
+# These distributions were installed to resolve dependencies. Their implementations
+# are now supplied by /compiled, not by Python source in site-packages.
+RUN rm -rf .venv/lib/python*/site-packages/chat_backend \
+    .venv/lib/python*/site-packages/peach_dsl
 
 FROM base AS runtime
 WORKDIR /app
 # Validator scripts also invoke uv; use the environment installed at build time.
 ENV UV_NO_SYNC=1
-COPY . ./
-COPY --from=dependencies /app/.venv/ ./.venv/
+COPY --from=compiled /compiled/ ./
+COPY --from=compiled /app/.venv/ ./.venv/
 COPY --from=peach-install /build/peach/ ./peach/
 RUN useradd --uid 10001 --create-home --shell /usr/sbin/nologin fuzz-agent \
     && chmod -R a+rX /app/peach \

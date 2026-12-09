@@ -18,5 +18,5 @@ SEED_DIR="$ROOT/seeds/$PROTO"
 if [ $# -ge 2 ]; then
   SEED_DIR="$(cd "$2" && pwd)"
 fi
-exec uv run --project "$ROOT" --directory "$ROOT" python -m core.peach_runtime mutator \
+exec uv run --project "$ROOT" --directory "$ROOT" python -c 'from core.peach_runtime import main; raise SystemExit(main())' mutator \
   "$PROTO" "$SEED_DIR" "${3:-}"

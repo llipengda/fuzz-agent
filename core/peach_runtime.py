@@ -216,8 +216,8 @@ def _run(
             report.write_text(content.replace(str(runtime / "datamodel.xml"), str(datamodel)), encoding="utf-8")
     if validator == "Mutator":
         # Make saved replay commands work after the temporary runtime is removed.
-        replay_command = shlex.join(["uv", "run", "--project", str(ROOT), "--directory", str(ROOT), "python", "-m",
-                                     "core.peach_runtime", "crack", protocol, "--verbose"])
+        replay_command = shlex.join(["uv", "run", "--project", str(ROOT), "--directory", str(ROOT), "python", "-c",
+                                     "from core.peach_runtime import main; raise SystemExit(main())", "crack", protocol, "--verbose"])
         for report in logs.rglob("*.log"):
             content = report.read_text(encoding="utf-8", errors="replace")
             report.write_text(content.replace("./pittool crack -v", replay_command), encoding="utf-8")

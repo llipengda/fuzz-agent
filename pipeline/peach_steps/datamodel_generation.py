@@ -131,7 +131,7 @@ class DatamodelGenerationSteps(PeachStepMixin):
                 retriever=self.retriever,
                 config=self.agent_config,
                 tool_names={"Read_File", "Search_Files", "RFC_Search", "Write_File"},
-                read_files=(Path("agent-reference/peach-dsl.md"),),
+                read_files=(Path("agent-reference/peach-dsl.md"), manifest_path, report_path),
                 write_files=(manifest_path, report_path),
             )
             self.call_agent(
@@ -142,6 +142,33 @@ class DatamodelGenerationSteps(PeachStepMixin):
                 "Step 2.1: DSL Type Analysis & Schema Planning",
                 agent_graph=agent,
             )
+            # Reuse the planner's graph and conversation so it can correct its
+            # own output before load_manifest replaces malformed JSON with a fallback.
+            max_json_repairs = 3
+            for repair_attempt in range(max_json_repairs + 1):
+                errors: list[str] = []
+                for path in (manifest_path, report_path):
+                    if not path.is_file():
+                        continue  # Keep the existing missing-output diagnostics below.
+                    try:
+                        json.loads(path.read_text(encoding="utf-8"))
+                    except json.JSONDecodeError as error:
+                        errors.append(f"{path}: {error}")
+                if not errors:
+                    break
+                diagnostics = "\n".join(errors)
+                if repair_attempt == max_json_repairs:
+                    raise ValueError(
+                        "DSL planning JSON parsing still failed after "
+                        f"{max_json_repairs} repair attempts; generated files were "
+                        f"preserved:\n{diagnostics}"
+                    )
+                UI.warn(f"Planning JSON parsing failed; requesting repair:\n{diagnostics}")
+                self.call_agent(
+                    datamodel_prompts.planning_json_repair(errors=diagnostics),
+                    f"Step 2.1: Planning JSON Repair ({repair_attempt + 1}/{max_json_repairs})",
+                    agent_graph=agent,
+                )
 
         manifest, warning = load_manifest(
             manifest_path, self.protocol_lower, packet_types, group_size

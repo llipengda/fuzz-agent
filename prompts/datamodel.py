@@ -66,6 +66,19 @@ DSL source style rules:
 """.strip()
 
 
+def planning_json_repair(*, errors: str) -> str:
+    return f"""Your planning output could not be parsed as JSON:
+{errors}
+
+Continue the original planning task in this conversation. Use Read_File to
+inspect the listed files, then use Write_File to save corrected, complete JSON
+to those same paths. Fix JSON syntax, quoting and escaping while preserving the
+planned packet coverage and RFC semantics. Leave other valid files unchanged.
+Do not replace the plan with a placeholder or merely return JSON in your reply.
+The host will parse both planning files again after your repair.
+"""
+
+
 def assembly_repair(
     *,
     protocol_name: str,

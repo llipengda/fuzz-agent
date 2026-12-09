@@ -46,7 +46,7 @@ find "$LOG_DIR" -maxdepth 1 -type f -name '*.log' -delete
 rm -f "$ERROR_REPORT"
 
 set +e
-uv run --project "$ROOT" --directory "$ROOT" python -m core.peach_runtime datamodel \
+uv run --project "$ROOT" --directory "$ROOT" python -c 'from core.peach_runtime import main; raise SystemExit(main())' datamodel \
   "$PROTO" "$SEED_DIR" "$DATAMODEL_PATH" "$DATAMODEL_NAME" "$LOG_DIR"
 VALIDATOR_STATUS=$?
 set -e
@@ -56,7 +56,7 @@ if compgen -G "$LOG_DIR/*.log" > /dev/null; then
     echo "Error: DSL entry '$DSL_ENTRY' does not exist or is not a file." >&2
     exit 1
   fi
-  uv run --project "$ROOT" --directory "$ROOT" python -m peach_dsl.error_report \
+  uv run --project "$ROOT" --directory "$ROOT" python -c 'from peach_dsl.error_report import main; raise SystemExit(main())' \
     --entry "$DSL_ENTRY" \
     --log-dir "$LOG_DIR" \
     --output "$ERROR_REPORT" \

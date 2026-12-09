@@ -98,6 +98,44 @@ def validate_report(
         raise RuntimeError("Disabled mutators were still tested; rebuild the managed mutator assemblies.")
 
 
+def deduplicate_issue_log(text: str) -> str:
+    """Merge identical iteration records; preserve replay evidence and unknown formats."""
+    separator = re.search(r"(?m)^={80}\n", text)
+    if separator is None:
+        return text
+    header, body = text[:separator.end()], text[separator.end():]
+    records = re.split(r"(?m)(?=^DataFile: )", body)
+    if records[0].strip():
+        return text
+    groups: dict[tuple[str, str, str], tuple[str, list[str]]] = {}
+    record_count = 0
+    for record in records[1:]:
+        match = re.fullmatch(
+            r"DataFile: ([^\n]+)\nElement: ([^\n]+)\nIteration: (\d+)\nMessage: ([\s\S]+)",
+            record.rstrip("\n"),
+        )
+        if match is None:
+            return text
+        data_file, element, iteration, message = match.groups()
+        key = (data_file, element, message)
+        if key not in groups:
+            groups[key] = (record.rstrip("\n"), [])
+        groups[key][1].append(iteration)
+        record_count += 1
+    if record_count == len(groups):
+        return text
+    output = [header]
+    for record, iterations in groups.values():
+        if len(iterations) > 1:
+            output.append(
+                f"Occurrences: {len(iterations)}\n"
+                f"Iterations: {', '.join(iterations)}\n{record}\n\n"
+            )
+        else:
+            output.append(record + "\n\n")
+    return "".join(output)
+
+
 def collect_issues(results: dict[str, MutatorResult], directory: Path) -> tuple[MutatorIssue, ...]:
     reported_errors = {name for name, result in results.items() if result.errors}
     logged_errors = {path.stem for path in (directory / "error").glob("*.log")}
@@ -112,7 +150,8 @@ def collect_issues(results: dict[str, MutatorResult], directory: Path) -> tuple[
         for category, count in (("error", result.errors), ("fail", result.failed), ("unchanged", result.unchanged)):
             path = directory / category / f"{name}.log"
             if count and path.is_file():
-                evidence.append(f"{category.upper()} log:\n{path.read_text(encoding='utf-8')}")
+                log = deduplicate_issue_log(path.read_text(encoding="utf-8"))
+                evidence.append(f"{category.upper()} log:\n{log}")
         issues.append(MutatorIssue(result, "\n\n".join(evidence)))
     return tuple(issues)
 

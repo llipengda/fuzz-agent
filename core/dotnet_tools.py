@@ -175,16 +175,26 @@ class MultiAssemblyInspector:
         return m.Name
 
     def fuzzy_search(self, query: str) -> str:
-        query = query.lower()
-        matches = [t for t in self.all_types if query in t.FullName.lower()]
+        query = query.strip().lower()
+        if not query:
+            return "Provide a partial or full class name, for example Peach.Core.Dom.String."
+        # A fully qualified name must select that type even when it is also a
+        # prefix of another type (String/StringType, DataElement/Container).
+        matches = [t for t in self.all_types if query == t.FullName.lower()]
+        if not matches:
+            matches = [t for t in self.all_types if query in t.FullName.lower()]
 
         if not matches:
-            return f"No matches for '{query}'."
+            return (
+                f"No matches for '{query}'. Use only a partial or full class name, "
+                "not member names or descriptive keywords. Try a shorter class name."
+            )
 
         if len(matches) > 1:
             res = [f"Found {len(matches)} matches:"]
             for t in matches[:15]:
                 res.append(f"- {t.FullName} ({t.Assembly.GetName().Name})")
+            res.append("Query one full class name above to inspect its members.")
             return "\n".join(res)
 
         target = matches[0]

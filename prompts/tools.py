@@ -51,6 +51,10 @@ Search for a class and its members in the loaded assemblies.
 
 Args:
     query (str): A partial or full class name to search for.
+        Full names take precedence over partial matches. If multiple classes
+        match, query a returned full name. Use class names only, not member
+        names or natural-language keywords. If no class matches, shorten the
+        class name instead of adding descriptive words.
 
 Returns:
     A structured result containing class details and member signatures.
