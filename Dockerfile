@@ -28,13 +28,17 @@ RUN --mount=type=cache,target=/root/.cache/uv uv python install 3.13
 FROM base AS peach-install
 WORKDIR /build
 COPY setup.sh ./
-COPY agent-reference/llm-peach-sdk.md ./agent-reference/llm-peach-sdk.md
+COPY shared/agent-reference/llm-peach-sdk.md ./agent-reference/llm-peach-sdk.md
 COPY --from=peach-runtime /opt/peach/ /tmp/peach-runtime/
 RUN ./setup.sh --runtime-dir /tmp/peach-runtime
 
 FROM base AS dependencies
 WORKDIR /app
-COPY pyproject.toml uv.lock .python-version ./
+COPY pyproject.toml uv.lock ./
+COPY shared/.python-version ./.python-version
+# The two editable package directories contain relative links into shared/.
+COPY shared/chat-backend/ ./shared/chat-backend/
+COPY shared/peach_dsl/ ./shared/peach_dsl/
 COPY chat-backend/ ./chat-backend/
 COPY peach_dsl/ ./peach_dsl/
 RUN --mount=type=cache,target=/root/.cache/uv \

@@ -1,0 +1,4 @@
+[submodule "fuzz-agent-core"]
+	path = shared
+	url = ../fuzz-agent-core
+	branch = main

@@ -8,6 +8,16 @@ C# mutators, validates and repairs them, and exports the final protocol DLL and
 DataModel XML. This repository intentionally excludes test suites, API
 documentation, frontend applications, experiments, and preloaded protocol data.
 
+## Shared source
+
+`shared/` pins `fuzz-agent-core`. Clone with `--recurse-submodules` or run
+`git submodule update --init --recursive` before setup or packaging. Relative
+links expose shared files at their existing package paths. Make shared edits
+in the standalone Core checkout and follow `shared/README.md` to update pins.
+Core owns the chat backend and both model policies. The API and its workers
+select `model_config.use_policy("web")` at startup. A Web worker uses its
+selected profile for both endpoints.
+
 ## Environment and commands
 
 All Python commands must use uv. Run code with `uv run`; manage dependencies

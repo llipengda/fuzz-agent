@@ -1,0 +1,1 @@
+../shared/core/model_config_cli.py
