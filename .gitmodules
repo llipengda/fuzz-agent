@@ -1,4 +1,4 @@
 [submodule "fuzz-agent-core"]
 	path = shared
-	url = ../fuzz-agent-core
+	url = https://github.com/llipengda/fuzz-agent-core.git
 	branch = main
